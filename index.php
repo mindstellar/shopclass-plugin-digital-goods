@@ -291,6 +291,10 @@ Api::register();
 // A cart of downloads only needs no address or delivery at checkout.
 // Cores with the typed cart and receipt events get the typed listeners; older ones the filters.
 osc_add_filter('cart_needs_shipping', array(Cart::class, class_exists('mindstellar\\billing\\event\\CartShipping') ? 'onShipping' : 'needsShipping'));
+// A download needs an account, so on a core with guest orders a guest's cart with one is refused.
+if (interface_exists('mindstellar\\billing\\GuestGateway')) {
+    osc_add_hook('cart_checkout_before', array(Cart::class, 'onCheckout'));
+}
 
 // A paid order's receipt lists the download links.
 osc_add_filter('billing_receipt_details', array(Receipt::class, class_exists('mindstellar\\billing\\event\\ReceiptComposing') ? 'onDetails' : 'details'));

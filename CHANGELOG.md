@@ -5,6 +5,9 @@
 ### New
 - Other plugins can allow or refuse a download with the `digital_goods_access` filter.
 
+### Changed
+- A download needs an account at checkout.
+
 ## 2.4.3
 
 ### Changed
