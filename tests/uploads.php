@@ -30,6 +30,7 @@ namespace {
     use mindstellar\digitalgoods\Uploads;
 
     define('ABS_PATH', dirname(__DIR__) . '/');
+    define('DG_TESTING', true);
     define('DB_TABLE_PREFIX', 'oc_');
     $root = sys_get_temp_dir() . '/dg_uploads_' . getmypid();
     define('CONTENT_PATH', $root . '/oc-content/');
@@ -95,11 +96,21 @@ namespace {
         return new FakeTable();
     }
 
+    /** Applies each "column = ?" of the SQL's WHERE, in order, to the fake rows. */
     function osc_db_select_one(string $sql, array $args = array())
     {
-        $row = $GLOBALS['dg']['rows'][$args[0]] ?? null;
+        preg_match_all('/(\w+) = \?/', (string)strstr($sql, 'WHERE'), $cols);
+        foreach ($GLOBALS['dg']['rows'] as $row) {
+            $hit = true;
+            foreach ($cols[1] as $i => $col) {
+                $hit = $hit && (int)$row[$col] === (int)($args[$i] ?? 0);
+            }
+            if ($hit) {
+                return $row;
+            }
+        }
 
-        return ($row !== null && (int)$row['fk_i_item_id'] === (int)$args[1]) ? $row : null;
+        return null;
     }
 
     function osc_db_execute(string $sql, array $args = array())
@@ -140,6 +151,12 @@ namespace {
     $pdf = "%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n";
     
 
+    harness_section('the test seam');
+    $code = 'function __($t, $d = "") { return $t; } require ' . var_export(ABS_PATH . 'src/Uploads.php', true) . ';'
+        . ' mindstellar\\digitalgoods\\Uploads::$uploadedCheck = static fn ($p) => true;'
+        . ' echo mindstellar\\digitalgoods\\Uploads::inspect(__FILE__, "a.txt", 10)["error"];';
+    pin('outside tests is_uploaded_file() always runs', 'The upload did not arrive intact.', trim((string) shell_exec(escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg($code))));
+
     harness_section('attach stores a good file');
     $r = Uploads::attach(5, files_array(make_upload('guide.pdf', $pdf)));
     pin('one id returned', 1, count($r['added']));
@@ -161,11 +178,16 @@ namespace {
     $r = Uploads::attach(6, files_array(make_upload('big.txt', str_repeat('a', 1024 * 1024 + 10))));
     pin('a file over the size adds nothing', array(), $r['added']);
     check('and says why (size)', count($r['problems']) === 1);
+    pin('each file is named with its own problem', array('big.txt', null, true), array($r['files'][0]['name'] ?? '', $r['files'][0]['id'], ($r['files'][0]['problem'] ?? '') !== ''));
+    $big = files_array(make_upload('huge.pdf', $pdf));
+    $big['error'][0] = UPLOAD_ERR_INI_SIZE;
+    pin('a file PHP found too big says the limit', 'Files must be 1 MB or smaller.', Uploads::attach(6, $big)['files'][0]['problem'] ?? '');
     pin('no rows were added to listing 6', 0, count(Files::forItem(6)));
 
     harness_section('per-listing count');
     $r = Uploads::attach(7, files_array(make_upload('a.pdf', $pdf), make_upload('b.pdf', $pdf), make_upload('c.pdf', $pdf)));
     pin('only two fit', 2, count($r['added']));
+    pin('the stored files carry their id and key, the third its problem', array(true, true, 'c.pdf'), array($r['files'][0]['id'] === $r['added'][0], $r['files'][1]['key'] !== null, $r['files'][2]['problem'] !== null ? $r['files'][2]['name'] : ''));
     check('the rest is reported', count($r['problems']) === 1);
     $r = Uploads::attach(7, files_array(make_upload('d.pdf', $pdf)));
     pin('a full listing takes nothing more', array(), $r['added']);
@@ -189,6 +211,10 @@ namespace {
     pin('its own listing deletes it', true, Uploads::detach(5, (int)$mine['pk_i_id']));
     pin('the row is gone', 0, count(Files::forItem(5)));
     pin('and the bytes', '', Storage::localPath($mine['s_key']));
+    $left = Files::forItem(7);
+    Uploads::detachItem(7);
+    pin('detachItem removes every row of the listing', 0, count(Files::forItem(7)));
+    pin('and their bytes', array('', ''), array_map(static fn (array $r): string => Storage::localPath($r['s_key']), $left));
 
     exit(harness_result());
 }

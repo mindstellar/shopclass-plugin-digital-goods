@@ -34,7 +34,6 @@ use mindstellar\digitalgoods\Downloads;
 use mindstellar\digitalgoods\Files;
 use mindstellar\digitalgoods\Plugin;
 use mindstellar\digitalgoods\Receipt;
-use mindstellar\digitalgoods\Storage;
 use mindstellar\digitalgoods\Uploads;
 
 if (!defined('ABS_PATH')) {
@@ -122,10 +121,7 @@ function dg_delete_item($item)
         return;
     }
 
-    foreach (Files::forItem($itemId) as $row) {
-        Storage::delete((string)$row['s_key']);
-        Files::delete((int)$row['pk_i_id']);
-    }
+    Uploads::detachItem($itemId);
 }
 
 /**

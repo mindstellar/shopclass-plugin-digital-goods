@@ -24,7 +24,7 @@ namespace mindstellar\digitalgoods;
  */
 class Uploads
 {
-    /** Replaces is_uploaded_file() in tests only. */
+    /** Replaces is_uploaded_file() in tests; honoured only when DG_TESTING is defined. */
     public static ?\Closure $uploadedCheck = null;
 
     /**
@@ -96,7 +96,8 @@ class Uploads
             'ok' => false, 'error' => $message, 'extension' => '', 'type' => '', 'name' => '',
         );
 
-        if ($tmpPath === '' || !(self::$uploadedCheck !== null ? (self::$uploadedCheck)($tmpPath) : is_uploaded_file($tmpPath))) {
+        $uploaded = self::$uploadedCheck !== null && defined('DG_TESTING') ? (self::$uploadedCheck)($tmpPath) : is_uploaded_file($tmpPath);
+        if ($tmpPath === '' || !$uploaded) {
             return $fail(__('The upload did not arrive intact.', 'digital-goods'));
         }
 
@@ -200,20 +201,23 @@ class Uploads
      * @param int                 $itemId
      * @param array<string,mixed> $files  the array Params::getFiles() returns for a multiple input
      *
-     * @return array{added: list<int>, problems: list<string>}
+     * @return array{added: list<int>, problems: list<string>, files: list<array{name:string,id:?int,key:?string,problem:?string}>}
+     *         files has one entry per file sent, in order, so a caller can name each refusal
      */
     public static function attach(int $itemId, array $files): array
     {
-        $out = array('added' => array(), 'problems' => array());
+        $out = array('added' => array(), 'problems' => array(), 'files' => array());
         if ($itemId <= 0 || !isset($files['error']) || !is_array($files['error'])) {
             return $out;
         }
 
+        $label = static fn ($index): string => self::safeLabel((string)($files['name'][$index] ?? ''));
         if (!Billing::itemMayAttach($itemId)) {
-            foreach ($files['error'] as $error) {
+            foreach ($files['error'] as $index => $error) {
                 if ($error !== UPLOAD_ERR_NO_FILE) {
-                    $out['problems'][] = __('Attaching files to this listing has not been paid for yet.', 'digital-goods');
-                    break;
+                    $problem            = __('Attaching files to this listing has not been paid for yet.', 'digital-goods');
+                    $out['problems']    = array($problem);
+                    $out['files'][]     = array('name' => $label($index), 'id' => null, 'key' => null, 'problem' => $problem);
                 }
             }
 
@@ -221,38 +225,44 @@ class Uploads
         }
 
         $allowance = Plugin::maxFiles() - count(Files::forItem($itemId));
-        $problems  = array();
+        $refuse    = static function ($index, string $problem) use (&$out, $label): void {
+            $out['files'][] = array('name' => $label($index), 'id' => null, 'key' => null, 'problem' => $problem);
+        };
 
         foreach ($files['error'] as $index => $error) {
             if ($error === UPLOAD_ERR_NO_FILE) {
                 continue;
             }
             if ($allowance <= 0) {
-                $problems[] = sprintf(
+                $refuse($index, sprintf(
                     __('Only %d file(s) can be attached to a listing.', 'digital-goods'),
                     Plugin::maxFiles()
-                );
-                break;
+                ));
+                continue;
+            }
+            if ($error === UPLOAD_ERR_INI_SIZE || $error === UPLOAD_ERR_FORM_SIZE) {
+                $refuse($index, sprintf(__('Files must be %s or smaller.', 'digital-goods'), self::formatSize(Plugin::maxSizeBytes())));
+                continue;
             }
             if ($error !== UPLOAD_ERR_OK) {
-                $problems[] = __('One of the files did not upload.', 'digital-goods');
+                $refuse($index, __('One of the files did not upload.', 'digital-goods'));
                 continue;
             }
 
             $tmp     = (string)($files['tmp_name'][$index] ?? '');
             $verdict = self::inspect($tmp, (string)($files['name'][$index] ?? ''), (int)($files['size'][$index] ?? 0));
             if (!$verdict['ok']) {
-                $problems[] = $verdict['error'];
+                $refuse($index, $verdict['error']);
                 continue;
             }
 
             $key = Storage::newKey($itemId, $verdict['extension']);
             if (!Storage::put($tmp, $key, $verdict['type'])) {
-                $problems[] = __('The file could not be stored.', 'digital-goods');
+                $refuse($index, __('The file could not be stored.', 'digital-goods'));
                 continue;
             }
 
-            $out['added'][] = (int)Files::add(array(
+            $id = (int)Files::add(array(
                 'fk_i_item_id'   => $itemId,
                 's_name'         => $verdict['name'],
                 's_token'        => bin2hex(random_bytes(16)),
@@ -261,9 +271,17 @@ class Uploads
                 'i_size'         => (int)$files['size'][$index],
                 'dt_date'        => date('Y-m-d H:i:s'),
             ));
+            $out['added'][] = $id;
+            $out['files'][] = array('name' => $verdict['name'], 'id' => $id, 'key' => $key, 'problem' => null);
             $allowance--;
         }
 
+        $problems = array();
+        foreach ($out['files'] as $file) {
+            if ($file['problem'] !== null) {
+                $problems[] = $file['problem'];
+            }
+        }
         $out['problems'] = array_values(array_unique($problems));
 
         return $out;
@@ -283,10 +301,23 @@ class Uploads
         if (!is_array($row) || $row === array()) {
             return false;
         }
-
-        Storage::delete((string)$row['s_key']);
-        Files::delete((int)$row['pk_i_id']);
+        self::remove($row);
 
         return true;
+    }
+
+    /** Delete every file of a listing, bytes then rows. */
+    public static function detachItem(int $itemId): void
+    {
+        foreach ($itemId > 0 ? Files::forItem($itemId) : array() as $row) {
+            self::remove($row);
+        }
+    }
+
+    /** @param array<string,mixed> $row a file row with pk_i_id and s_key */
+    private static function remove(array $row): void
+    {
+        Storage::delete((string)$row['s_key']);
+        Files::delete((int)$row['pk_i_id']);
     }
 }

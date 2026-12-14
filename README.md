@@ -42,7 +42,7 @@ Plugins → Digital Goods → Downloads (Plugins → Downloads on 7.0) lists eve
 
 ### For other plugins
 
-`Uploads::attach($itemId, $files)` stores files from a `$_FILES`-shaped array on a listing and returns `added` ids and `problems`. `Uploads::detach($itemId, $fileId)` deletes one file of that listing. Neither checks who is asking.
+`Uploads::attach($itemId, $files)` stores files from a `$_FILES`-shaped array on a listing and returns `added` ids, `problems` and `files`, one entry per file sent with its name, id, storage key or problem. `Uploads::detach($itemId, $fileId)` deletes one file of that listing. Neither checks who is asking.
 
 ### Storage
 
