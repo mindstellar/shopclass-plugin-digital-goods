@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.6.0
+
+### New
+- Other plugins can add and remove a listing's files with `Uploads::attach()` and `Uploads::detach()`.
+
 ## 2.5.0
 
 ### New

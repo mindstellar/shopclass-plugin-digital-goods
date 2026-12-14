@@ -24,6 +24,9 @@ namespace mindstellar\digitalgoods;
  */
 class Uploads
 {
+    /** Replaces is_uploaded_file() in tests only. */
+    public static ?\Closure $uploadedCheck = null;
+
     /**
      * Extensions the admin allows, normalised.
      *
@@ -93,7 +96,7 @@ class Uploads
             'ok' => false, 'error' => $message, 'extension' => '', 'type' => '', 'name' => '',
         );
 
-        if ($tmpPath === '' || !is_uploaded_file($tmpPath)) {
+        if ($tmpPath === '' || !(self::$uploadedCheck !== null ? (self::$uploadedCheck)($tmpPath) : is_uploaded_file($tmpPath))) {
             return $fail(__('The upload did not arrive intact.', 'digital-goods'));
         }
 
@@ -188,5 +191,102 @@ class Uploads
         }
 
         return function_exists('mb_substr') ? mb_substr($name, 0, 190) : substr($name, 0, 190);
+    }
+
+    /**
+     * Store files from a $_FILES-shaped array on a listing. No auth check: the caller decides who may.
+     * Keeps the billing check and the per-listing count; no category check.
+     *
+     * @param int                 $itemId
+     * @param array<string,mixed> $files  the array Params::getFiles() returns for a multiple input
+     *
+     * @return array{added: list<int>, problems: list<string>}
+     */
+    public static function attach(int $itemId, array $files): array
+    {
+        $out = array('added' => array(), 'problems' => array());
+        if ($itemId <= 0 || !isset($files['error']) || !is_array($files['error'])) {
+            return $out;
+        }
+
+        if (!Billing::itemMayAttach($itemId)) {
+            foreach ($files['error'] as $error) {
+                if ($error !== UPLOAD_ERR_NO_FILE) {
+                    $out['problems'][] = __('Attaching files to this listing has not been paid for yet.', 'digital-goods');
+                    break;
+                }
+            }
+
+            return $out;
+        }
+
+        $allowance = Plugin::maxFiles() - count(Files::forItem($itemId));
+        $problems  = array();
+
+        foreach ($files['error'] as $index => $error) {
+            if ($error === UPLOAD_ERR_NO_FILE) {
+                continue;
+            }
+            if ($allowance <= 0) {
+                $problems[] = sprintf(
+                    __('Only %d file(s) can be attached to a listing.', 'digital-goods'),
+                    Plugin::maxFiles()
+                );
+                break;
+            }
+            if ($error !== UPLOAD_ERR_OK) {
+                $problems[] = __('One of the files did not upload.', 'digital-goods');
+                continue;
+            }
+
+            $tmp     = (string)($files['tmp_name'][$index] ?? '');
+            $verdict = self::inspect($tmp, (string)($files['name'][$index] ?? ''), (int)($files['size'][$index] ?? 0));
+            if (!$verdict['ok']) {
+                $problems[] = $verdict['error'];
+                continue;
+            }
+
+            $key = Storage::newKey($itemId, $verdict['extension']);
+            if (!Storage::put($tmp, $key, $verdict['type'])) {
+                $problems[] = __('The file could not be stored.', 'digital-goods');
+                continue;
+            }
+
+            $out['added'][] = (int)Files::add(array(
+                'fk_i_item_id'   => $itemId,
+                's_name'         => $verdict['name'],
+                's_token'        => bin2hex(random_bytes(16)),
+                's_key'          => $key,
+                's_content_type' => $verdict['type'],
+                'i_size'         => (int)$files['size'][$index],
+                'dt_date'        => date('Y-m-d H:i:s'),
+            ));
+            $allowance--;
+        }
+
+        $out['problems'] = array_values(array_unique($problems));
+
+        return $out;
+    }
+
+    /** Delete one file (bytes, then row) when it belongs to $itemId. */
+    public static function detach(int $itemId, int $fileId): bool
+    {
+        if ($itemId <= 0 || $fileId <= 0) {
+            return false;
+        }
+
+        $row = osc_db_select_one(
+            'SELECT pk_i_id, s_key FROM ' . Files::table() . ' WHERE pk_i_id = ? AND fk_i_item_id = ? LIMIT 1',
+            array($fileId, $itemId)
+        );
+        if (!is_array($row) || $row === array()) {
+            return false;
+        }
+
+        Storage::delete((string)$row['s_key']);
+        Files::delete((int)$row['pk_i_id']);
+
+        return true;
     }
 }

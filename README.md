@@ -40,6 +40,10 @@ Plugins → Digital Goods → Downloads (Plugins → Downloads on 7.0) lists eve
 - The seller can always download their own files.
 - Charging: sellers spend credits per listing, like a bump or highlight. Listings that already have files keep them. Only the seller pays. Buyers pay for the listing through the shop.
 
+### For other plugins
+
+`Uploads::attach($itemId, $files)` stores files from a `$_FILES`-shaped array on a listing and returns `added` ids and `problems`. `Uploads::detach($itemId, $fileId)` deletes one file of that listing. Neither checks who is asking.
+
 ### Storage
 
 | Storage | Where files go | Delivery |
