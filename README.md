@@ -40,6 +40,10 @@ Plugins → Digital Goods → Downloads (Plugins → Downloads on 7.0) lists eve
 - The seller can always download their own files.
 - Charging: sellers spend credits per listing, like a bump or highlight. Listings that already have files keep them. Only the seller pays. Buyers pay for the listing through the shop.
 
+### For other plugins
+
+`Uploads::attach($itemId, $files)` stores files from a `$_FILES`-shaped array on a listing and returns `added` ids, `problems` and `files`, one entry per file sent with its name, id, storage key or problem. `Uploads::detach($itemId, $fileId)` deletes one file of that listing. Neither checks who is asking.
+
 ### Storage
 
 | Storage | Where files go | Delivery |
@@ -108,6 +112,7 @@ The size limit is also capped by what PHP accepts (`upload_max_filesize`).
 
 - Actions: `init`, `item_form`, `item_edit`, `item_detail`, `posted_item`, `edited_item`, `delete_item`, `admin_menu_init`, `api_listings_prefetch`.
 - Filters: `api_listing`, `cart_needs_shipping` (a cart of downloads asks for no address), `billing_receipt_details` (adds download links to the paid receipt), `user_menu_filter`, `digital_goods_access` (`$allowed, $itemId, $userId, $file`: the rule's answer, then yours; `$file` is the file's row, or null for the listing as a whole).
+- Typed event `mindstellar\digitalgoods\event\DownloadRefused` (Shopclass 7.1 and later): the download route refused a file; call `hide()` to answer 404 instead of 403.
 - On Shopclass 7.0, API listings carry `ext.digital-goods.downloads`: `[{name, url}]` for callers the rule lets in, an empty list for everyone else.
 
 ## Support

@@ -3,7 +3,7 @@
 Plugin Name: Digital Goods
 Plugin URI: https://github.com/mindstellar/shopclass-plugin-digital-goods
 Description: Let sellers attach downloadable files to a listing, stored privately and served through a gated link.
-Version: 2.5.0
+Version: 2.6.0
 Author: Navjot Tomer (Mindstellar)
 Author URI: https://mindstellar.com
 Short Name: digital-goods
@@ -34,7 +34,6 @@ use mindstellar\digitalgoods\Downloads;
 use mindstellar\digitalgoods\Files;
 use mindstellar\digitalgoods\Plugin;
 use mindstellar\digitalgoods\Receipt;
-use mindstellar\digitalgoods\Storage;
 use mindstellar\digitalgoods\Uploads;
 
 if (!defined('ABS_PATH')) {
@@ -96,78 +95,8 @@ function dg_handle_upload($item)
         return;
     }
 
-    $itemId = (int)$item['pk_i_id'];
-
-    // Where the site charges for attachments, the listing needs the upgrade before any
-    // file is taken. Checked here rather than only on the form, because the form is not
-    // what decides — a post can arrive without it.
-    if (!Billing::itemMayAttach($itemId)) {
-        $anySent = false;
-        foreach ($files['error'] as $error) {
-            if ($error !== UPLOAD_ERR_NO_FILE) {
-                $anySent = true;
-                break;
-            }
-        }
-        if ($anySent) {
-            osc_add_flash_error_message(
-                __('Attaching files to this listing has not been paid for yet.', 'digital-goods')
-            );
-        }
-
-        return;
-    }
-
-    $existing  = count(Files::forItem($itemId));
-    $allowance = Plugin::maxFiles() - $existing;
-    $problems  = array();
-
-    foreach ($files['error'] as $index => $error) {
-        if ($error === UPLOAD_ERR_NO_FILE) {
-            continue;
-        }
-        if ($allowance <= 0) {
-            $problems[] = sprintf(
-                __('Only %d file(s) can be attached to a listing.', 'digital-goods'),
-                Plugin::maxFiles()
-            );
-            break;
-        }
-        if ($error !== UPLOAD_ERR_OK) {
-            $problems[] = __('One of the files did not upload.', 'digital-goods');
-            continue;
-        }
-
-        $verdict = Uploads::inspect(
-            (string)($files['tmp_name'][$index] ?? ''),
-            (string)($files['name'][$index] ?? ''),
-            (int)($files['size'][$index] ?? 0)
-        );
-
-        if (!$verdict['ok']) {
-            $problems[] = $verdict['error'];
-            continue;
-        }
-
-        $key = Storage::newKey($itemId, $verdict['extension']);
-        if (!Storage::put((string)$files['tmp_name'][$index], $key, $verdict['type'])) {
-            $problems[] = __('The file could not be stored.', 'digital-goods');
-            continue;
-        }
-
-        Files::add(array(
-            'fk_i_item_id'   => $itemId,
-            's_name'         => $verdict['name'],
-            's_token'        => bin2hex(random_bytes(16)),
-            's_key'          => $key,
-            's_content_type' => $verdict['type'],
-            'i_size'         => (int)$files['size'][$index],
-            'dt_date'        => date('Y-m-d H:i:s'),
-        ));
-        $allowance--;
-    }
-
-    foreach (array_unique($problems) as $problem) {
+    $result = Uploads::attach((int)$item['pk_i_id'], $files);
+    foreach ($result['problems'] as $problem) {
         osc_add_flash_error_message($problem);
     }
 }
@@ -192,10 +121,7 @@ function dg_delete_item($item)
         return;
     }
 
-    foreach (Files::forItem($itemId) as $row) {
-        Storage::delete((string)$row['s_key']);
-        Files::delete((int)$row['pk_i_id']);
-    }
+    Uploads::detachItem($itemId);
 }
 
 /**

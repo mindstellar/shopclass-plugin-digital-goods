@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.6.0
+
+### New
+- Other plugins can add and remove a listing's files with `Uploads::attach()` and `Uploads::detach()`. `attach()` names each file's problem.
+- Other plugins can turn a refused download into a 404 with the `DownloadRefused` event.
+
+### Changed
+- A file over PHP's upload limit says the size limit instead of "did not upload".
+
 ## 2.5.0
 
 ### New
