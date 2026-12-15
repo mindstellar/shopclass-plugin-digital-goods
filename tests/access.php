@@ -18,6 +18,7 @@ declare(strict_types=1);
 use mindstellar\digitalgoods\Access;
 use mindstellar\digitalgoods\Api;
 use mindstellar\digitalgoods\Cart;
+use mindstellar\digitalgoods\event\DownloadRefused;
 
 define('ABS_PATH', dirname(__DIR__) . '/');
 define('DB_TABLE_PREFIX', 'oc_');
@@ -28,6 +29,21 @@ require_once ABS_PATH . 'src/Access.php';
 require_once ABS_PATH . 'src/Api.php';
 require_once ABS_PATH . 'src/Cart.php';
 require_once __DIR__ . '/lib/harness.php';
+require_once ABS_PATH . 'src/event/DownloadRefused.php';
+
+/** Core's dispatcher asks the legacy hook table which old names it takes over; this site has none. */
+final class Plugins
+{
+    public static function getActive(): array
+    {
+        return array();
+    }
+
+    public static function detach(string $name): array
+    {
+        return array();
+    }
+}
 
 $oldCore = getenv('DG_TEST_OLD_CORE') !== false;
 
@@ -244,6 +260,22 @@ pin('the buyer gets the file the key names', array(200, 1), $route(7, str_repeat
 pin('but not a file of a listing they did not buy', array(403, 2), $route(7, str_repeat('d', 32)));
 $GLOBALS['dg']['paid'] = array();
 pin('a buyer whose order is pending is refused', array(403, 1), $route(7, str_repeat('a', 32)));
+$seen   = array();
+$hiding = true;
+\mindstellar\boot\CoreServices::dispatcher()->listen(DownloadRefused::class, static function (DownloadRefused $e) use (&$seen, &$hiding): void {
+    if (!$hiding) {
+        return;
+    }
+    $seen[] = array($e->itemId(), $e->userId(), $e->file()['pk_i_id']);
+    if ($e->itemId() === 10) {
+        $e->hide();
+    }
+});
+pin('a refusal a listener hides is a 404 with no row', array(404, null), $route(8, str_repeat('a', 32)));
+pin('the event names the listing, the user and the file', array(array(10, 8, 1)), $seen);
+pin('a refusal it leaves alone stays a 403', array(403, 2), $route(8, str_repeat('d', 32)));
+pin('an allowed file fires nothing', array(array(200, 1), 2), array($route(5, str_repeat('a', 32)), count($seen)));
+$hiding = false;
 check('the route asks forKey() and serves only a 200', (static function (): bool {
     $src = (string)file_get_contents(ABS_PATH . 'public/download.php');
     $gate = strpos($src, 'Access::forKey(');

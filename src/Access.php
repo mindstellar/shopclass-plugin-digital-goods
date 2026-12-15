@@ -11,6 +11,8 @@
 namespace mindstellar\digitalgoods;
 
 use Item;
+use mindstellar\boot\CoreServices;
+use mindstellar\digitalgoods\event\DownloadRefused;
 
 /**
  * Who may download an attached file.
@@ -68,8 +70,8 @@ class Access
     }
 
     /**
-     * What the download route answers for a key: 404 when no file has it, 403 when the
-     * visitor may not have the listing's files, 200 with the file's row otherwise.
+     * What the download route answers for a key: 404 when no file has it or a listener hides
+     * the refusal, 403 when the visitor may not have the listing's files, 200 with the file's row otherwise.
      *
      * @param string $key
      *
@@ -82,10 +84,27 @@ class Access
             return array(404, null);
         }
         if (!self::allowsFile((int)$row['fk_i_item_id'], $row)) {
-            return array(403, $row);
+            return self::hidden((int)$row['fk_i_item_id'], $row) ? array(404, null) : array(403, $row);
         }
 
         return array(200, $row);
+    }
+
+    /**
+     * Whether a listener of the DownloadRefused event hides this refusal. A core without typed events has none.
+     *
+     * @param array<string,mixed> $row
+     */
+    private static function hidden(int $itemId, array $row): bool
+    {
+        if (!class_exists('mindstellar\\boot\\CoreServices') || !class_exists('mindstellar\\event\\Event')) {
+            return false;
+        }
+        $userId = osc_is_web_user_logged_in() ? (int)osc_logged_user_id() : 0;
+        $event  = new DownloadRefused($itemId, $userId, $row);
+        CoreServices::dispatcher()->dispatch($event);
+
+        return $event->hidden();
     }
 
     /**
