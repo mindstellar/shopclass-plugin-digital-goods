@@ -31,9 +31,18 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - name: Check every PHP file parses
-        run: find . -name '*.php' -not -path './.git/*' -print0 | xargs -0 -n1 php -l
+        run: find . -name '*.php' -not -path './.git/*' -not -path './.core/*' -print0 | xargs -0 -n1 php -l
+
+      - name: Check out core
+        uses: actions/checkout@v4
+        with:
+          repository: mindstellar/shopclass
+          ref: develop
+          path: .core
 
       - name: Run the tests
+        env:
+          SHOPCLASS_CORE: ${{ github.workspace }}/.core
         run: bash tests/run.sh
 
       - name: Build the zip
@@ -42,7 +51,7 @@ jobs:
           slug=digital-goods
           version="${{ steps.version.outputs.version }}"
           mkdir -p "dist/$slug"
-          rsync -a --exclude=.git --exclude-from=.distignore ./ "dist/$slug/"
+          rsync -a --exclude=.git --exclude=.core --exclude=dist --exclude-from=.distignore ./ "dist/$slug/"
           ( cd dist && zip -X -r -q "${slug}_${version}.zip" "$slug" )
           sha256sum "dist/${slug}_${version}.zip" | awk '{print $1}' > "dist/${slug}_${version}.zip.sha256"
           echo "zip=dist/${slug}_${version}.zip" >> "$GITHUB_OUTPUT"
