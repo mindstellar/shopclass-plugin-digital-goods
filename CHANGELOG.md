@@ -7,15 +7,13 @@
 - Other plugins can turn a refused download into a 404 with the `DownloadRefused` event.
 
 ### Changed
+- A download needs an account at checkout.
 - A file over PHP's upload limit says the size limit instead of "did not upload".
 
 ## 2.5.0
 
 ### New
 - Other plugins can allow or refuse a download with the `digital_goods_access` filter.
-
-### Changed
-- A download needs an account at checkout.
 
 ## 2.4.3
 
