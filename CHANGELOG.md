@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.7.0
 
 ### New
 - Sellers can remove a file on the edit form of their listing.
