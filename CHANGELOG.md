@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### New
+- Sellers can remove a file on the edit form of their listing.
+- Other plugins can take a listing's files off its page and form with the `digital_goods_listed` filter.
+
 ## 2.6.0
 
 ### New

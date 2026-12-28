@@ -75,7 +75,7 @@ function dg_category_enabled($categoryId)
 }
 
 /**
- * Take the files submitted with a listing.
+ * Remove the files the seller ticked, then take the files submitted with a listing.
  *
  * @param array<string,mixed> $item
  *
@@ -90,12 +90,20 @@ function dg_handle_upload($item)
         return;
     }
 
+    $itemId = (int)$item['pk_i_id'];
+    // First, so a new file can take the place of a removed one.
+    if (Files::listed($itemId)) {
+        foreach (Params::getParamArray('dg_remove') as $fileId) {
+            Uploads::detach($itemId, (int)$fileId);
+        }
+    }
+
     $files = Params::getFiles('dg_files');
     if (!isset($files['error']) || !is_array($files['error'])) {
         return;
     }
 
-    $result = Uploads::attach((int)$item['pk_i_id'], $files);
+    $result = Uploads::attach($itemId, $files);
     foreach ($result['problems'] as $problem) {
         osc_add_flash_error_message($problem);
     }
@@ -125,18 +133,21 @@ function dg_delete_item($item)
 }
 
 /**
- * The upload field on the post and edit forms.
+ * The files and the upload field on the post and edit forms.
  *
  * @param int|null $categoryId
+ * @param int|null $itemId     the listing being edited; core passes it only to someone who may edit it
  *
  * @return void
  */
-function dg_item_form($categoryId = null)
+function dg_item_form($categoryId = null, $itemId = null)
 {
     if (!dg_category_enabled($categoryId)) {
         return;
     }
 
+    $dgItemId = (int)$itemId;
+    $dgFiles  = $dgItemId > 0 && Files::listed($dgItemId) ? Files::forItem($dgItemId) : array();
     require __DIR__ . '/public/item-form.php';
 }
 
@@ -154,7 +165,7 @@ function dg_item_detail()
         return;
     }
 
-    $dgFiles = Files::forItem((int)osc_item_id());
+    $dgFiles = Files::listed((int)osc_item_id()) ? Files::forItem((int)osc_item_id()) : array();
     if ($dgFiles === array()) {
         return;
     }

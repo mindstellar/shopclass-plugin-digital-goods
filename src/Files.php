@@ -81,6 +81,19 @@ class Files
     }
 
     /**
+     * Whether the listing page lists the files and the listing form offers to remove them. A plugin
+     * that shows a listing's files on its own pages answers false.
+     *
+     * @param int $itemId
+     *
+     * @return bool
+     */
+    public static function listed(int $itemId): bool
+    {
+        return (bool)osc_apply_filter('digital_goods_listed', true, $itemId);
+    }
+
+    /**
      * Every file attached to one listing.
      *
      * @param int $itemId

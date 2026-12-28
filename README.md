@@ -38,11 +38,14 @@ Plugins → Digital Goods → Downloads (Plugins → Downloads on 7.0) lists eve
   - **Anyone who bought it, and the seller**: needs a paid order for the listing (Shopclass 7.0 shop mode). Pending, cancelled and refunded orders do not count.
   - **The seller only**
 - The seller can always download their own files.
+- On the edit form, the seller ticks a file to remove it. It is deleted on save, also for buyers.
 - Charging: sellers spend credits per listing, like a bump or highlight. Listings that already have files keep them. Only the seller pays. Buyers pay for the listing through the shop.
 
 ### For other plugins
 
 `Uploads::attach($itemId, $files)` stores files from a `$_FILES`-shaped array on a listing and returns `added` ids, `problems` and `files`, one entry per file sent with its name, id, storage key or problem. `Uploads::detach($itemId, $fileId)` deletes one file of that listing. Neither checks who is asking.
+
+Return false from the `digital_goods_listed` filter (`$listed`, `$itemId`) when your plugin shows a listing's files itself: the listing page then has no "Files included" list and the form no remove boxes.
 
 ### Storage
 
